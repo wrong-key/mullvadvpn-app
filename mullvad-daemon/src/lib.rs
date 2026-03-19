@@ -116,12 +116,14 @@ use tokio::io;
 
 #[cfg(target_os = "windows")]
 pub mod service {
-    pub const SERVICE_NAME: &str = "MullvadVPN";
-    pub const SERVICE_DISPLAY_NAME: &str = "Mullvad VPN Service";
+    pub const SERVICE_NAME: &str = "SelfhostedWireGuard";
+    pub const SERVICE_DISPLAY_NAME: &str = "Self-hosted WireGuard Service";
 }
 
 /// Delay between generating a new WireGuard key and reconnecting
 const WG_RECONNECT_DELAY: Duration = Duration::from_mins(4);
+
+const SELFHOSTED_BUILD: bool = true;
 
 pub type ResponseTx<T, E> = oneshot::Sender<Result<T, E>>;
 
@@ -677,18 +679,18 @@ pub struct Daemon {
     account_history: account_history::AccountHistory,
     device_checker: device::TunnelStateChangeHandler,
     account_manager: device::AccountManagerHandle,
-    access_mode_handler: mullvad_api::access_mode::AccessModeSelectorHandle,
+    access_mode_handler: Option<mullvad_api::access_mode::AccessModeSelectorHandle>,
     api_runtime: mullvad_api::Runtime,
     api_handle: mullvad_api::rest::MullvadRestHandle,
-    version_handle: version::router::VersionRouterHandle,
+    version_handle: Option<version::router::VersionRouterHandle>,
     relay_selector: RelaySelector,
-    relay_list_updater: RelayListUpdaterHandle,
+    relay_list_updater: Option<RelayListUpdaterHandle>,
     parameters_generator: tunnel::ParametersGenerator,
     shutdown_tasks: Vec<Pin<Box<dyn Future<Output = ()> + Send + Sync>>>,
     tunnel_state_machine_handle: TunnelStateMachineHandle,
     #[cfg(target_os = "windows")]
     volume_update_tx: mpsc::UnboundedSender<()>,
-    location_handler: GeoIpHandler,
+    location_handler: Option<GeoIpHandler>,
     leak_checker: LeakChecker,
     cache_dir: PathBuf,
 }
@@ -787,42 +789,51 @@ impl Daemon {
             )
         };
 
-        let encrypted_dns_proxy_cache = EncryptedDnsProxyState::default();
-        let method_resolver = DaemonAccessMethodResolver::new(
-            relay_selector.clone(),
-            encrypted_dns_proxy_cache,
-            api_runtime.address_cache().clone(),
-        );
+        let (access_mode_handler, api_handle) = if SELFHOSTED_BUILD {
+            (
+                None,
+                api_runtime.mullvad_rest_handle(ApiConnectionMode::Direct.into_provider()),
+            )
+        } else {
+            let encrypted_dns_proxy_cache = EncryptedDnsProxyState::default();
+            let method_resolver = DaemonAccessMethodResolver::new(
+                relay_selector.clone(),
+                encrypted_dns_proxy_cache,
+                api_runtime.address_cache().clone(),
+            );
 
-        let (access_mode_handler, access_mode_provider) =
-            mullvad_api::access_mode::AccessModeSelector::spawn(
-                method_resolver,
-                settings.api_access_methods.clone(),
+            let (access_mode_handler, access_mode_provider) =
+                mullvad_api::access_mode::AccessModeSelector::spawn(
+                    method_resolver,
+                    settings.api_access_methods.clone(),
+                    #[cfg(feature = "api-override")]
+                    config.endpoint.clone(),
+                    internal_event_tx.to_unbounded_sender(),
+                )
+                .await
+                .map_err(Error::ApiConnectionModeError)?;
+
+            let api_handle = api_runtime.mullvad_rest_handle(access_mode_provider);
+
+            // Continually update the API IP
+            tokio::spawn(api_address_updater::run_api_address_fetcher(
+                api_runtime.address_cache().clone(),
+                api_handle.clone(),
                 #[cfg(feature = "api-override")]
                 config.endpoint.clone(),
-                internal_event_tx.to_unbounded_sender(),
-            )
-            .await
-            .map_err(Error::ApiConnectionModeError)?;
+            ));
 
-        let api_handle = api_runtime.mullvad_rest_handle(access_mode_provider);
-
-        // Continually update the API IP
-        tokio::spawn(api_address_updater::run_api_address_fetcher(
-            api_runtime.address_cache().clone(),
-            api_handle.clone(),
-            #[cfg(feature = "api-override")]
-            config.endpoint.clone(),
-        ));
-
-        let access_method_handle = access_mode_handler.clone();
-        settings.register_change_listener(move |settings| {
-            let handle = access_method_handle.clone();
-            let new_access_methods = settings.api_access_methods.clone();
-            tokio::spawn(async move {
-                let _ = handle.update_access_methods(new_access_methods).await;
+            let access_method_handle = access_mode_handler.clone();
+            settings.register_change_listener(move |settings| {
+                let handle = access_method_handle.clone();
+                let new_access_methods = settings.api_access_methods.clone();
+                tokio::spawn(async move {
+                    let _ = handle.update_access_methods(new_access_methods).await;
+                });
             });
-        });
+
+            (Some(access_mode_handler), api_handle)
+        };
 
         let migration_complete = if let Some(migration_data) = migration_data {
             migrations::migrate_device(
@@ -921,11 +932,15 @@ impl Daemon {
                 #[cfg(not(target_os = "android"))]
                 lockdown_mode: LockdownMode::from(settings.lockdown_mode),
                 dns_config: dns::addresses_from_options(&settings.tunnel_options.dns_options),
-                allowed_endpoint: access_mode_handler
-                    .get_current()
-                    .await
-                    .map_err(Error::ApiConnectionModeError)?
-                    .endpoint,
+                allowed_endpoint: if let Some(access_mode_handler) = &access_mode_handler {
+                    access_mode_handler
+                        .get_current()
+                        .await
+                        .map_err(Error::ApiConnectionModeError)?
+                        .endpoint
+                } else {
+                    None
+                },
                 reset_firewall: *target_state != TargetState::Secured,
                 #[cfg(any(target_os = "windows", target_os = "android", target_os = "macos"))]
                 exclude_paths,
@@ -953,7 +968,9 @@ impl Daemon {
         .await
         .map_err(Error::TunnelError)?;
 
-        api::forward_offline_state(api_availability.clone(), offline_state_rx);
+        if !SELFHOSTED_BUILD {
+            api::forward_offline_state(api_availability.clone(), offline_state_rx);
+        }
 
         let relay_list_listener = management_interface.notifier().clone();
         let internal_event_tx_clone = internal_event_tx.clone();
@@ -965,25 +982,30 @@ impl Daemon {
             ));
         };
 
-        let mut relay_list_updater = RelayListUpdater::spawn(
-            relay_selector.clone(),
-            api_handle.clone(),
-            &config.cache_dir,
-            settings.relay_overrides.clone(),
-            on_relay_list_update,
-            initial_relay_list,
-        );
+        let mut relay_list_updater = if SELFHOSTED_BUILD {
+            None
+        } else {
+            Some(RelayListUpdater::spawn(
+                relay_selector.clone(),
+                api_handle.clone(),
+                &config.cache_dir,
+                settings.relay_overrides.clone(),
+                on_relay_list_update,
+                initial_relay_list,
+            ))
+        };
 
         // Notify the relay list updater when new relay IP overrides are available.
-        let relay_list_updater_handle = relay_list_updater.clone();
-        settings.register_change_listener(move |settings| {
-            // Notify relay selector of changes to the settings/selector config
-            let mut relay_list_updater = relay_list_updater_handle.clone();
-            let overrides = settings.relay_overrides.clone();
-            tokio::spawn(async move {
-                relay_list_updater.update_overrides(overrides).await;
+        if let Some(relay_list_updater_handle) = relay_list_updater.clone() {
+            settings.register_change_listener(move |settings| {
+                // Notify relay selector of changes to the settings/selector config
+                let mut relay_list_updater = relay_list_updater_handle.clone();
+                let overrides = settings.relay_overrides.clone();
+                tokio::spawn(async move {
+                    relay_list_updater.update_overrides(overrides).await;
+                });
             });
-        });
+        }
 
         let settings_relay_selector = relay_selector.clone();
         settings.register_change_listener(move |settings| {
@@ -1009,29 +1031,39 @@ impl Daemon {
                 .expect("App version to be parsable");
             Rollout::threshold(seed, version)
         };
-        let version_handle = version::router::spawn_version_router(
-            api_handle.clone(),
-            api_handle.availability.clone(),
-            config.cache_dir.clone(),
-            internal_event_tx.to_specialized_sender(),
-            settings.show_beta_releases,
-            #[cfg(not(target_os = "android"))]
-            rollout,
-            app_upgrade_broadcast,
-        );
+        let version_handle = if SELFHOSTED_BUILD {
+            None
+        } else {
+            Some(version::router::spawn_version_router(
+                api_handle.clone(),
+                api_handle.availability.clone(),
+                config.cache_dir.clone(),
+                internal_event_tx.to_specialized_sender(),
+                settings.show_beta_releases,
+                #[cfg(not(target_os = "android"))]
+                rollout,
+                app_upgrade_broadcast,
+            ))
+        };
 
         // Attempt to download a fresh relay list
-        relay_list_updater.update().await;
+        if let Some(relay_list_updater) = relay_list_updater.as_mut() {
+            relay_list_updater.update().await;
+        }
 
-        let location_handler = GeoIpHandler::new(
-            api_runtime.rest_handle(
-                #[cfg(not(target_os = "android"))]
-                mullvad_api::DefaultDnsResolver,
-                #[cfg(target_os = "android")]
-                android_dns::AndroidDnsResolver::new(connectivity_listener),
-            ),
-            internal_event_tx.clone().to_specialized_sender(),
-        );
+        let location_handler = if SELFHOSTED_BUILD {
+            None
+        } else {
+            Some(GeoIpHandler::new(
+                api_runtime.rest_handle(
+                    #[cfg(not(target_os = "android"))]
+                    mullvad_api::DefaultDnsResolver,
+                    #[cfg(target_os = "android")]
+                    android_dns::AndroidDnsResolver::new(connectivity_listener),
+                ),
+                internal_event_tx.clone().to_specialized_sender(),
+            ))
+        };
 
         let leak_checker = {
             let mut leak_checker = LeakChecker::new(route_manager);
@@ -1112,7 +1144,9 @@ impl Daemon {
                 // Fetching GeoIpLocation is automatically done when connecting.
                 // If TargetState is Unsecured we will not connect on lauch and
                 // so we have to explicitly fetch this information.
-                self.fetch_am_i_mullvad()
+                if !SELFHOSTED_BUILD {
+                    self.fetch_am_i_mullvad()
+                }
             }
         }
     }
@@ -1201,7 +1235,13 @@ impl Daemon {
             AccessMethodEvent {
                 event,
                 endpoint_active_tx,
-            } => self.handle_access_method_event(event, endpoint_active_tx),
+            } => {
+                if SELFHOSTED_BUILD {
+                    let _ = endpoint_active_tx.send(());
+                } else {
+                    self.handle_access_method_event(event, endpoint_active_tx)
+                }
+            },
             DeviceMigrationEvent(event) => self.handle_device_migration_event(event),
             LocationEvent(location_data) => self.handle_location_event(location_data),
             SettingsChanged => {
@@ -1276,17 +1316,25 @@ impl Daemon {
 
         if self.tunnel_state.is_disconnected() && !tunnel_state.is_disconnected() {
             // Enable background API requests when leaving the disconnected state.
-            self.api_handle.availability.resume_background();
+            if !SELFHOSTED_BUILD {
+                self.api_handle.availability.resume_background();
+            }
         }
 
         log::debug!("New tunnel state: {:?}", tunnel_state);
 
         match tunnel_state {
             TunnelState::Disconnected { .. } => {
+                if !SELFHOSTED_BUILD {
+                    if !SELFHOSTED_BUILD {
                 self.api_handle.availability.reset_inactivity_timer();
             }
+                }
+            }
             _ => {
-                self.api_handle.availability.stop_inactivity_timer();
+                if !SELFHOSTED_BUILD {
+                    self.api_handle.availability.stop_inactivity_timer();
+                }
             }
         }
 
@@ -1320,7 +1368,9 @@ impl Daemon {
         self.management_interface
             .notifier()
             .notify_new_state(tunnel_state);
-        self.fetch_am_i_mullvad();
+        if !SELFHOSTED_BUILD {
+            self.fetch_am_i_mullvad();
+        }
     }
 
     /// Get the geographical location from am.i.mullvad.net. When it arrives,
@@ -1329,8 +1379,12 @@ impl Daemon {
     ///
     /// See [`Daemon::handle_location_event()`]
     fn fetch_am_i_mullvad(&mut self) {
+        let Some(location_handler) = self.location_handler.as_mut() else {
+            return;
+        };
+
         // Always abort any ongoing request when entering a new tunnel state
-        self.location_handler.abort_current_request();
+        location_handler.abort_current_request();
 
         // Whether or not to poll for an IPv6 exit IP
         let use_ipv6 = match &self.tunnel_state {
@@ -1355,7 +1409,7 @@ impl Daemon {
             _ => return,
         };
 
-        self.location_handler.send_geo_location_request(use_ipv6);
+        location_handler.send_geo_location_request(use_ipv6);
     }
 
     /// Receives and handles the geographical exit location received from am.i.mullvad.net, i.e. the
@@ -1366,7 +1420,11 @@ impl Daemon {
             location: fetched_location,
         } = location_data;
 
-        if self.location_handler.request_id != request_id {
+        let Some(location_handler) = self.location_handler.as_ref() else {
+            return;
+        };
+
+        if location_handler.request_id != request_id {
             log::debug!("Location from am.i.mullvad.net belongs to an outdated tunnel state");
             return;
         }
@@ -1480,7 +1538,9 @@ impl Daemon {
     async fn handle_command(&mut self, command: DaemonCommand) {
         use self::DaemonCommand::*;
         if self.tunnel_state.is_disconnected() {
-            self.api_handle.availability.reset_inactivity_timer();
+            if !SELFHOSTED_BUILD {
+                self.api_handle.availability.reset_inactivity_timer();
+            }
         }
 
         match command {
@@ -1983,7 +2043,9 @@ impl Daemon {
     }
 
     async fn on_update_relay_locations(&mut self) {
-        self.relay_list_updater.update().await;
+        if let Some(relay_list_updater) = self.relay_list_updater.as_mut() {
+            relay_list_updater.update().await;
+        }
     }
 
     async fn on_update_default_location(&mut self, tx: ResponseTx<(), settings::Error>) {
@@ -2158,7 +2220,10 @@ impl Daemon {
     }
 
     fn on_get_version_info(&mut self, tx: oneshot::Sender<Result<AppVersionInfo, Error>>) {
-        let handle = self.version_handle.clone();
+        let Some(handle) = self.version_handle.clone() else {
+            Self::oneshot_send(tx, Err(Error::DaemonUnavailable), "get_version_info response");
+            return;
+        };
         tokio::spawn(async move {
             Self::oneshot_send(
                 tx,
@@ -2556,12 +2621,13 @@ impl Daemon {
             Ok(settings_changed) => {
                 Self::oneshot_send(tx, Ok(()), "set_show_beta_releases response");
                 if settings_changed {
-                    let version_handle = self.version_handle.clone();
-                    tokio::spawn(async move {
-                        if let Err(error) = version_handle.set_show_beta_releases(enabled).await {
-                            log::error!("Failed to reset beta releases state: {error}");
-                        }
-                    });
+                    if let Some(version_handle) = self.version_handle.clone() {
+                        tokio::spawn(async move {
+                            if let Err(error) = version_handle.set_show_beta_releases(enabled).await {
+                                log::error!("Failed to reset beta releases state: {error}");
+                            }
+                        });
+                    }
                 }
             }
             Err(e) => {
@@ -3076,7 +3142,15 @@ impl Daemon {
     }
 
     fn on_get_current_api_access_method(&mut self, tx: ResponseTx<AccessMethodSetting, Error>) {
-        let handle = self.access_mode_handler.clone();
+        let Some(handle) = self.access_mode_handler.clone() else {
+            Self::oneshot_send(
+                tx,
+                Err(Error::DaemonUnavailable),
+                "get_current_api_access_method response",
+            );
+            return;
+        };
+
         tokio::spawn(async move {
             let result = handle
                 .get_current()
@@ -3103,7 +3177,15 @@ impl Daemon {
         };
 
         let daemon_event_sender = self.tx.to_specialized_sender();
-        let access_method_selector = self.access_mode_handler.clone();
+        let Some(access_method_selector) = self.access_mode_handler.clone() else {
+            Self::oneshot_send(
+                tx,
+                Err(Error::DaemonUnavailable),
+                "on_test_proxy_as_access_method response",
+            );
+            return;
+        };
+
         tokio::spawn(async move {
             let result = Self::test_access_method(
                 proxy_endpoint,
@@ -3134,11 +3216,12 @@ impl Daemon {
             }
         };
 
-        let test_subject = match self
-            .access_mode_handler
-            .resolve(access_method.clone())
-            .await
-        {
+        let Some(access_mode_handler) = self.access_mode_handler.clone() else {
+            reply(Err(Error::DaemonUnavailable));
+            return;
+        };
+
+        let test_subject = match access_mode_handler.resolve(access_method.clone()).await {
             Ok(Some(test_subject)) => test_subject,
             Ok(None) => {
                 let error =
@@ -3156,7 +3239,7 @@ impl Daemon {
 
         let api_proxy = self.create_limited_api_proxy(test_subject.connection_mode);
         let daemon_event_sender = self.tx.to_specialized_sender();
-        let access_method_selector = self.access_mode_handler.clone();
+        let access_method_selector = access_mode_handler;
 
         tokio::spawn(async move {
             let result = Self::test_access_method(
@@ -3215,22 +3298,24 @@ impl Daemon {
         let dns = dns::addresses_from_options(&self.settings.tunnel_options.dns_options);
         self.send_tunnel_command(TunnelCommand::Dns(dns, tx));
 
-        let version_handle = self.version_handle.clone();
-        let show_beta_releases = self.settings.show_beta_releases;
-        tokio::spawn(async move {
-            if let Err(error) = version_handle
-                .set_show_beta_releases(show_beta_releases)
-                .await
-            {
-                log::error!("Failed to reset beta releases state: {error}");
-            }
-        });
-        let access_mode_handler = self.access_mode_handler.clone();
-        tokio::spawn(async move {
-            if let Err(error) = access_mode_handler.rotate().await {
-                log::error!("Failed to rotate API endpoint: {error}");
-            }
-        });
+        if let Some(version_handle) = self.version_handle.clone() {
+            let show_beta_releases = self.settings.show_beta_releases;
+            tokio::spawn(async move {
+                if let Err(error) = version_handle
+                    .set_show_beta_releases(show_beta_releases)
+                    .await
+                {
+                    log::error!("Failed to reset beta releases state: {error}");
+                }
+            });
+        }
+        if let Some(access_mode_handler) = self.access_mode_handler.clone() {
+            tokio::spawn(async move {
+                if let Err(error) = access_mode_handler.rotate().await {
+                    log::error!("Failed to rotate API endpoint: {error}");
+                }
+            });
+        }
 
         let interval = self.settings.tunnel_options.wireguard.rotation_interval;
         let account_manager = self.account_manager.clone();
@@ -3462,8 +3547,12 @@ impl Daemon {
     async fn on_app_upgrade(&self, tx: ResponseTx<(), version::Error>) {
         #[cfg(in_app_upgrade)]
         {
-            let result = self.version_handle.update_application().await;
-            Self::oneshot_send(tx, result, "on_app_upgrade response");
+            if let Some(version_handle) = self.version_handle.clone() {
+                let result = version_handle.update_application().await;
+                Self::oneshot_send(tx, result, "on_app_upgrade response");
+            } else {
+                Self::oneshot_send(tx, Ok(()), "on_app_upgrade response");
+            }
         }
         #[cfg(not(in_app_upgrade))]
         {
@@ -3476,8 +3565,12 @@ impl Daemon {
     async fn on_app_upgrade_abort(&self, tx: ResponseTx<(), version::Error>) {
         #[cfg(in_app_upgrade)]
         {
-            let result = self.version_handle.cancel_update().await;
-            Self::oneshot_send(tx, result, "on_app_upgrade_abort response");
+            if let Some(version_handle) = self.version_handle.clone() {
+                let result = version_handle.cancel_update().await;
+                Self::oneshot_send(tx, result, "on_app_upgrade_abort response");
+            } else {
+                Self::oneshot_send(tx, Ok(()), "on_app_upgrade_abort response");
+            }
         }
         #[cfg(not(in_app_upgrade))]
         {
@@ -3493,8 +3586,12 @@ impl Daemon {
     async fn on_get_app_upgrade_cache_dir(&self, tx: ResponseTx<PathBuf, version::Error>) {
         #[cfg(in_app_upgrade)]
         {
-            let result = self.version_handle.get_cache_dir().await;
-            Self::oneshot_send(tx, result, "on_get_app_upgrade_cache_dir response");
+            if let Some(version_handle) = self.version_handle.clone() {
+                let result = version_handle.get_cache_dir().await;
+                Self::oneshot_send(tx, result, "on_get_app_upgrade_cache_dir response");
+            } else {
+                Self::oneshot_send(tx, Ok(PathBuf::new()), "on_get_app_upgrade_cache_dir response");
+            }
         }
         #[cfg(not(in_app_upgrade))]
         {

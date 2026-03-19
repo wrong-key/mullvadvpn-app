@@ -106,7 +106,6 @@ impl InnerParametersGenerator {
         retry_attempt: u32,
         ip_availability: IpAvailability,
     ) -> Result<TunnelParameters, Error> {
-        let data = self.device().await?;
         let selected_relay = self
             .relay_selector
             .get_relay(retry_attempt as usize, ip_availability)?;
@@ -139,6 +138,7 @@ impl InnerParametersGenerator {
                     server_override,
                 });
 
+                let data = self.device().await?;
                 Ok(self.create_wireguard_tunnel_parameters(endpoint, data, obfuscator_config))
             }
             GetRelay::Custom(custom_relay) => {

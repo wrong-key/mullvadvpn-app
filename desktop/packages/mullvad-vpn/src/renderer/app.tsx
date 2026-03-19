@@ -150,19 +150,19 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setDaemonAllowed(daemonAllowed);
     });
 
-    IpcRendererEventChannel.account.listen((newAccountData?: IAccountData) => {
+    (IpcRendererEventChannel as any).account.listen((newAccountData?: IAccountData) => {
       this.setAccountExpiry(newAccountData?.expiry);
     });
 
-    IpcRendererEventChannel.account.listenDevice((deviceEvent) => {
+    (IpcRendererEventChannel as any).account.listenDevice((deviceEvent: any) => {
       this.handleDeviceEvent(deviceEvent);
     });
 
-    IpcRendererEventChannel.account.listenDevices((devices) => {
+    (IpcRendererEventChannel as any).account.listenDevices((devices: any) => {
       this.reduxActions.account.updateDevices(devices);
     });
 
-    IpcRendererEventChannel.accountHistory.listen((newAccountHistory?: AccountNumber) => {
+    (IpcRendererEventChannel as any).accountHistory.listen((newAccountHistory?: AccountNumber) => {
       this.setAccountHistory(newAccountHistory);
     });
 
@@ -176,7 +176,7 @@ export default class AppRenderer {
       this.updateBlockedState(this.tunnelState);
     });
 
-    IpcRendererEventChannel.settings.listenApiAccessMethodSettingChange((setting) => {
+    IpcRendererEventChannel.settings.listenApiAccessMethodSettingChange((setting: any) => {
       this.setCurrentApiAccessMethod(setting);
     });
 
@@ -188,34 +188,11 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setDaemonStatus(status);
     });
 
-    IpcRendererEventChannel.app.listenUpgradeEvent((appUpgradeEvent) => {
-      this.reduxActions.appUpgrade.setAppUpgradeEvent(appUpgradeEvent);
-
-      if (appUpgradeEvent.type === 'APP_UPGRADE_STATUS_DOWNLOAD_PROGRESS') {
-        this.reduxActions.appUpgrade.setLastProgress(appUpgradeEvent.progress);
-      }
-
-      // Ensure progress is updated to 100%, since the daemon doesn't send the last event
-      if (
-        appUpgradeEvent.type === 'APP_UPGRADE_STATUS_VERIFYING_INSTALLER' ||
-        appUpgradeEvent.type === 'APP_UPGRADE_STATUS_VERIFIED_INSTALLER'
-      ) {
-        this.reduxActions.appUpgrade.setLastProgress(100);
-      }
-
-      // Check if the installer should be started automatically
-      this.appUpgradeMaybeStartInstaller();
-    });
-
-    IpcRendererEventChannel.app.listenUpgradeError((appUpgradeError) => {
-      this.reduxActions.appUpgrade.setAppUpgradeError(appUpgradeError);
-    });
-
     IpcRendererEventChannel.currentVersion.listen((currentVersion: ICurrentAppVersionInfo) => {
       this.setCurrentVersion(currentVersion);
     });
 
-    IpcRendererEventChannel.upgradeVersion.listen((upgradeVersion: IAppVersionInfo) => {
+    (IpcRendererEventChannel as any).upgradeVersion.listen((upgradeVersion: IAppVersionInfo) => {
       const reduxStore = this.reduxStore.getState();
       const currentSuggestedUpgrade = reduxStore.version.suggestedUpgrade;
       const newSuggestedUpgrade = upgradeVersion.suggestedUpgrade;
@@ -403,10 +380,10 @@ export default class AppRenderer {
     );
   }
 
-  public submitVoucher = (code: string) => IpcRendererEventChannel.account.submitVoucher(code);
-  public updateAccountData = () => IpcRendererEventChannel.account.updateData();
+  public submitVoucher = (code: string) => (IpcRendererEventChannel as any).account.submitVoucher(code);
+  public updateAccountData = () => (IpcRendererEventChannel as any).account.updateData();
   public removeDevice = (device: IDeviceRemoval) =>
-    IpcRendererEventChannel.account.removeDevice(device);
+    (IpcRendererEventChannel as any).account.removeDevice(device);
   public connectTunnel = () => IpcRendererEventChannel.tunnel.connect();
   public disconnectTunnel = (source: DisconnectSource) =>
     IpcRendererEventChannel.tunnel.disconnect(source);
@@ -415,7 +392,7 @@ export default class AppRenderer {
     IpcRendererEventChannel.settings.setRelaySettings(relaySettings);
   public setDnsOptions = (dnsOptions: IDnsOptions) =>
     IpcRendererEventChannel.settings.setDnsOptions(dnsOptions);
-  public clearAccountHistory = () => IpcRendererEventChannel.accountHistory.clear();
+  public clearAccountHistory = () => (IpcRendererEventChannel as any).accountHistory.clear();
   public setAutoConnect = (value: boolean) =>
     IpcRendererEventChannel.guiSettings.setAutoConnect(value);
   public setEnableSystemNotifications = (value: boolean) =>
@@ -445,8 +422,8 @@ export default class AppRenderer {
   public setDaitaDirectOnly = (value: boolean) =>
     IpcRendererEventChannel.settings.setDaitaDirectOnly(value);
   public collectProblemReport = (toRedact: string | undefined) =>
-    IpcRendererEventChannel.problemReport.collectLogs(toRedact);
-  public viewLog = (path: string) => IpcRendererEventChannel.problemReport.viewLog(path);
+    (IpcRendererEventChannel as any).problemReport.collectLogs(toRedact);
+  public viewLog = (path: string) => (IpcRendererEventChannel as any).problemReport.viewLog(path);
   public quit = (source: DisconnectSource) => IpcRendererEventChannel.app.quit(source);
   public openUrl = (url: Url) => IpcRendererEventChannel.app.openUrl(url);
   public getPathBaseName = (path: string) => IpcRendererEventChannel.app.getPathBaseName(path);
@@ -459,19 +436,21 @@ export default class AppRenderer {
   public updateCustomList = (customList: ICustomList) =>
     IpcRendererEventChannel.customLists.updateCustomList(customList);
   public addApiAccessMethod = (method: NewAccessMethodSetting) =>
-    IpcRendererEventChannel.settings.addApiAccessMethod(method);
+    ((IpcRendererEventChannel as any).settings.addApiAccessMethod)(method);
   public updateApiAccessMethod = (method: AccessMethodSetting) =>
-    IpcRendererEventChannel.settings.updateApiAccessMethod(method);
+    ((IpcRendererEventChannel as any).settings.updateApiAccessMethod)(method);
   public removeApiAccessMethod = (id: string) =>
-    IpcRendererEventChannel.settings.removeApiAccessMethod(id);
+    ((IpcRendererEventChannel as any).settings.removeApiAccessMethod)(id);
   public setApiAccessMethod = (id: string) =>
-    IpcRendererEventChannel.settings.setApiAccessMethod(id);
+    ((IpcRendererEventChannel as any).settings.setApiAccessMethod)(id);
   public testApiAccessMethodById = (id: string) =>
-    IpcRendererEventChannel.settings.testApiAccessMethodById(id);
+    ((IpcRendererEventChannel as any).settings.testApiAccessMethodById)(id);
   public testCustomApiAccessMethod = (method: CustomProxy) =>
-    IpcRendererEventChannel.settings.testCustomApiAccessMethod(method);
+    ((IpcRendererEventChannel as any).settings.testCustomApiAccessMethod)(method);
   public importSettingsFile = (path: string) => IpcRendererEventChannel.settings.importFile(path);
   public importSettingsText = (text: string) => IpcRendererEventChannel.settings.importText(text);
+  public importWireguardConfigFile = (path: string) =>
+    IpcRendererEventChannel.settings.importWireguardConfigFile(path);
   public clearAllRelayOverrides = () => IpcRendererEventChannel.settings.clearAllRelayOverrides();
   public getMapData = () => IpcRendererEventChannel.map.getData();
   public setAnimateMap = (displayMap: boolean): void =>
@@ -482,46 +461,15 @@ export default class AppRenderer {
   public getSplitTunnelingSupported = () => {
     return IpcRendererEventChannel.splitTunneling.getSupported();
   };
-  public getAppUpgradeCacheDir = () => IpcRendererEventChannel.app.getUpgradeCacheDir();
+  public getAppUpgradeCacheDir = () => ((IpcRendererEventChannel as any).app.getUpgradeCacheDir)();
 
   public tryStartDaemon = () => {
     if (window.env.platform === 'win32') IpcRendererEventChannel.daemon.tryStart();
   };
 
-  public appUpgrade = () => {
-    const reduxState = this.reduxStore.getState();
-    const appUpgradeError = reduxState.appUpgrade.error;
-
-    if (appUpgradeError) {
-      this.reduxActions.appUpgrade.resetAppUpgradeError();
-    }
-
-    this.reduxActions.appUpgrade.setAppUpgradeEvent({
-      type: 'APP_UPGRADE_STATUS_DOWNLOAD_INITIATED',
-    });
-
-    IpcRendererEventChannel.app.upgrade();
-  };
-  public appUpgradeAbort = () => IpcRendererEventChannel.app.upgradeAbort();
-  public appUpgradeInstallerStart = () => {
-    const reduxState = this.reduxStore.getState();
-    const verifiedInstallerPath = reduxState.version.suggestedUpgrade?.verifiedInstallerPath;
-    const hasVerifiedInstallerPath =
-      typeof verifiedInstallerPath === 'string' && verifiedInstallerPath.length > 0;
-
-    // Ensure we have a the path to the verified installer and that we are not already trying
-    // to start the installer.
-    if (hasVerifiedInstallerPath) {
-      this.reduxActions.appUpgrade.setAppUpgradeEvent({
-        type: 'APP_UPGRADE_STATUS_MANUAL_STARTING_INSTALLER',
-      });
-      this.reduxActions.appUpgrade.resetAppUpgradeError();
-
-      IpcRendererEventChannel.app.upgradeInstallerStart(verifiedInstallerPath);
-    } else {
-      log.error('App upgrade was invoked without a valid verified installer path.');
-    }
-  };
+  public appUpgrade = () => {};
+  public appUpgradeAbort = () => {};
+  public appUpgradeInstallerStart = () => {};
 
   public login = async (accountNumber: AccountNumber) => {
     const actions = this.reduxActions;
@@ -531,7 +479,7 @@ export default class AppRenderer {
 
     this.loginState = 'logging in';
 
-    const response = await IpcRendererEventChannel.account.login(accountNumber);
+    const response = await (IpcRendererEventChannel as any).account.login(accountNumber);
     if (response?.type === 'error') {
       if (response.error === 'too-many-devices') {
         try {
@@ -557,7 +505,7 @@ export default class AppRenderer {
 
   public logout = async (source: LogoutSource) => {
     try {
-      await IpcRendererEventChannel.account.logout(source);
+      await (IpcRendererEventChannel as any).account.logout(source);
     } catch (e) {
       const error = e as Error;
       log.info('Failed to logout: ', error.message);
@@ -577,7 +525,7 @@ export default class AppRenderer {
     this.loginState = 'creating account';
 
     try {
-      await IpcRendererEventChannel.account.create();
+      await (IpcRendererEventChannel as any).account.create();
     } catch (e) {
       const error = e as Error;
       actions.account.createAccountFailed(error);
@@ -585,21 +533,12 @@ export default class AppRenderer {
   };
 
   public fetchDevices = async (accountNumber: AccountNumber): Promise<Array<IDevice>> => {
-    const devices = await IpcRendererEventChannel.account.listDevices(accountNumber);
+    const devices = await (IpcRendererEventChannel as any).account.listDevices(accountNumber);
     this.reduxActions.account.updateDevices(devices);
     return devices;
   };
 
-  public openUrlWithAuth = async (url: Url): Promise<void> => {
-    let token = '';
-    try {
-      token = await IpcRendererEventChannel.account.getWwwAuthToken();
-    } catch (e) {
-      const error = e as Error;
-      log.error(`Failed to get the WWW auth token: ${error.message}`);
-    }
-    void this.openUrl(`${url}?token=${token}`);
-  };
+  public openUrlWithAuth = async (url: Url): Promise<void> => this.openUrl(url);
 
   public setAllowLan = async (allowLan: boolean) => {
     const actions = this.reduxActions;
@@ -659,13 +598,7 @@ export default class AppRenderer {
     await IpcRendererEventChannel.app.showFullDiskAccessSettings();
   };
 
-  public async sendProblemReport(
-    email: string,
-    message: string,
-    savedReportId: string,
-  ): Promise<void> {
-    await IpcRendererEventChannel.problemReport.sendReport({ email, message, savedReportId });
-  }
+  public async sendProblemReport(_email: string, _message: string, _savedReportId: string): Promise<void> {}
 
   public getPreferredLocaleList(): IPreferredLocaleDescriptor[] {
     return [
@@ -701,11 +634,7 @@ export default class AppRenderer {
     IpcRendererEventChannel.currentVersion.displayedChangelog();
   };
 
-  public setDismissedUpgrade = (): void => {
-    IpcRendererEventChannel.upgradeVersion.dismissedUpgrade(
-      this.reduxStore.getState().version.suggestedUpgrade?.version ?? '',
-    );
-  };
+  public setDismissedUpgrade = (): void => {};
 
   public setNavigationHistory(history: IHistoryObject) {
     IpcRendererEventChannel.navigation.setHistory(history);
@@ -713,34 +642,7 @@ export default class AppRenderer {
 
   // If the installer has just been downloaded and verified we want to automatically
   // start the installer if the window is focused.
-  private appUpgradeMaybeStartInstaller() {
-    const reduxState = this.reduxStore.getState();
-
-    const appUpgradeEvent = reduxState.appUpgrade.event;
-    const verifiedInstallerPath = reduxState.version.suggestedUpgrade?.verifiedInstallerPath;
-    const windowFocused = reduxState.userInterface.windowFocused;
-
-    const hasVerifiedInstallerPath =
-      typeof verifiedInstallerPath === 'string' && verifiedInstallerPath.length > 0;
-
-    if (
-      hasVerifiedInstallerPath &&
-      appUpgradeEvent?.type === 'APP_UPGRADE_STATUS_VERIFIED_INSTALLER'
-    ) {
-      // Only trigger the installer if the window is focused
-      if (windowFocused) {
-        this.reduxActions.appUpgrade.setAppUpgradeEvent({
-          type: 'APP_UPGRADE_STATUS_AUTOMATIC_STARTING_INSTALLER',
-        });
-        IpcRendererEventChannel.app.upgradeInstallerStart(verifiedInstallerPath);
-      } else {
-        // Otherwise, flag this as requiring manual start
-        this.reduxActions.appUpgrade.setAppUpgradeEvent({
-          type: 'APP_UPGRADE_STATUS_MANUAL_START_INSTALLER',
-        });
-      }
-    }
-  }
+  private appUpgradeMaybeStartInstaller() {}
 
   // Make sure that the content height is correct and log if it isn't. This is mostly for debugging
   // purposes since there's a bug in Electron that causes the app height to be another value than

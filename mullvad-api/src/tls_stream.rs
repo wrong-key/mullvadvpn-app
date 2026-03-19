@@ -1,4 +1,4 @@
-//! Provides a TLS 1.3 stream, accepting only LE for root cert.
+//! Provides a TLS 1.3 stream.
 //! SNI is disabled.
 use std::{
     io::{self, ErrorKind},
@@ -8,15 +8,12 @@ use std::{
 };
 
 use hyper_util::client::legacy::connect::{Connected, Connection};
-use rustls_pki_types::{CertificateDer, pem::PemObject};
 use std::sync::LazyLock;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_rustls::{
     TlsConnector,
     rustls::{self, ClientConfig, pki_types::ServerName},
 };
-
-const LE_ROOT_CERT: &[u8] = include_bytes!("../le_root_cert.pem");
 
 pub struct TlsStream<S: AsyncRead + AsyncWrite + Unpin> {
     stream: tokio_rustls::client::TlsStream<S>,
@@ -28,7 +25,7 @@ static TLS_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
             ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .expect("ring crypt-prover should support TLS 1.3")
-                .with_root_certificates(read_cert_store().expect("Failed to parse pem file"))
+                .with_root_certificates(read_cert_store())
                 .with_no_client_auth();
         // This assumes that the server hello/certificates will include certificate for the domain.
         config.enable_sni = false;
@@ -68,17 +65,10 @@ where
     }
 }
 
-fn read_cert_store() -> Result<rustls::RootCertStore, rustls_pki_types::pem::Error> {
-    let mut cert_store = rustls::RootCertStore::empty();
-
-    let certs = CertificateDer::pem_reader_iter(&mut std::io::BufReader::new(LE_ROOT_CERT))
-        .collect::<Result<Vec<_>, _>>()?;
-    let (num_certs_added, num_failures) = cert_store.add_parsable_certificates(certs);
-    if num_failures > 0 || num_certs_added != 1 {
-        panic!("Failed to add root cert");
-    }
-
-    Ok(cert_store)
+fn read_cert_store() -> rustls::RootCertStore {
+    // Intentionally return an empty root store. API requests are hard-disabled in this
+    // self-hosted fork and should never reach TLS setup.
+    rustls::RootCertStore::empty()
 }
 
 impl<S> AsyncRead for TlsStream<S>
@@ -130,6 +120,7 @@ mod test {
 
     #[test]
     fn test_cert_loading() {
-        let _certs = read_cert_store();
+        let certs = read_cert_store();
+        assert_eq!(certs.len(), 0);
     }
 }

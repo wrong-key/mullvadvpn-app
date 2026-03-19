@@ -62,7 +62,6 @@ import NotificationController, {
   NotificationSender,
 } from './notification-controller';
 import { isMacOs13OrNewer } from './platform-version';
-import * as problemReport from './problem-report';
 import { resolveBin } from './proc';
 import ReconnectionBackoff from './reconnection-backoff';
 import Settings, { SettingsDelegate } from './settings';
@@ -545,7 +544,6 @@ class ApplicationMain
 
     // subscribe to app upgrade events
     try {
-      this.daemonAppUpgradeEventListener = this.appUpgrade.subscribeEvents();
     } catch (e) {
       const error = e as Error;
       log.error(`Failed to subscribe to app upgrade events: ${error.message}`);
@@ -630,7 +628,7 @@ class ApplicationMain
     // fetch current api access method
     try {
       this.currentApiAccessMethod = await this.daemonRpc.getCurrentApiAccessMethod();
-      IpcMainEventChannel.settings.notifyApiAccessMethodSettingChange?.(
+      (IpcMainEventChannel as any).settings.notifyApiAccessMethodSettingChange?.(
         this.currentApiAccessMethod,
       );
     } catch (e) {
@@ -769,9 +767,9 @@ class ApplicationMain
         } else if ('device' in daemonEvent) {
           this.account.handleDeviceEvent(daemonEvent.device);
         } else if ('deviceRemoval' in daemonEvent) {
-          IpcMainEventChannel.account.notifyDevices?.(daemonEvent.deviceRemoval);
+          (IpcMainEventChannel as any).account.notifyDevices?.(daemonEvent.deviceRemoval);
         } else if ('accessMethodSetting' in daemonEvent) {
-          IpcMainEventChannel.settings.notifyApiAccessMethodSettingChange?.(
+          (IpcMainEventChannel as any).settings.notifyApiAccessMethodSettingChange?.(
             daemonEvent.accessMethodSetting,
           );
         }
@@ -793,7 +791,6 @@ class ApplicationMain
     this.userInterface?.updateTray(this.account.isLoggedIn(), this.tunnelState.tunnelState);
 
     if (oldSettings.showBetaReleases !== newSettings.showBetaReleases) {
-      this.version.setLatestVersion(this.version.upgradeVersion);
     }
 
     IpcMainEventChannel.settings.notify?.(newSettings);
@@ -954,11 +951,9 @@ class ApplicationMain
       return this.daemonRpc.prepareRestart(shutdown);
     });
 
-    problemReport.registerIpcListeners();
     this.userInterface!.registerIpcListeners();
     this.settings.registerIpcListeners();
     this.account.registerIpcListeners();
-    this.appUpgrade.registerIpcListeners();
 
     if (this.splitTunneling) {
       this.settings.gui.browsedForSplitTunnelingApplications.forEach((application) => {

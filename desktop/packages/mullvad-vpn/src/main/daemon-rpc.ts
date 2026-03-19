@@ -37,15 +37,12 @@ import {
   convertFromAppUpgradeEvent,
   convertFromAppVersionInfo,
   convertFromDaemonEvent,
-  convertFromDevice,
   convertFromDeviceState,
   convertFromRelayList,
   convertFromSettings,
   convertFromTunnelState,
   convertToApiAccessMethodSetting,
   convertToCustomList,
-  convertToCustomProxy,
-  convertToNewApiAccessMethodSetting,
   convertToNewCustomList,
   convertToRelayConstraints,
   ensureExists,
@@ -97,7 +94,7 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public subscribeAppUpgradeEventListener(listener: SubscriptionListener<DaemonAppUpgradeEvent>) {
-    const call = this.isConnected && this.client.appUpgradeEventsListen(new Empty());
+    const call: any = undefined;
     if (!call) {
       throw noConnectionError;
     }
@@ -115,23 +112,22 @@ export class DaemonRpc extends GrpcClient {
       }
     });
 
-    call.on('error', (error) => {
+    call.on('error', (error: Error) => {
       listener.onError(error);
       this.removeSubscription(subscriptionId);
     });
   }
 
   public appUpgrade() {
-    void this.callEmpty(this.client.appUpgrade);
+    return;
   }
 
   public appUpgradeAbort() {
-    void this.callEmpty(this.client.appUpgradeAbort);
+    return;
   }
 
   public async getAppUpgradeCacheDir(): Promise<string> {
-    const response = await this.callEmpty<StringValue>(this.client.getAppUpgradeCacheDir);
-    return response.getValue();
+    return '';
   }
 
   public unsubscribeAppUpgradeEventListener(listener: SubscriptionListener<DaemonAppUpgradeEvent>) {
@@ -160,7 +156,7 @@ export class DaemonRpc extends GrpcClient {
       }
     });
 
-    call.on('error', (error) => {
+    call.on('error', (error: Error) => {
       listener.onError(error);
       this.removeSubscription(subscriptionId);
     });
@@ -176,7 +172,7 @@ export class DaemonRpc extends GrpcClient {
   public async getAccountData(accountNumber: AccountNumber): Promise<AccountDataResponse> {
     try {
       const response = await this.callString<grpcTypes.AccountData>(
-        this.client.getAccountData,
+        (this.client as any).getAccountData,
         accountNumber,
       );
       const expiry = response.getExpiry()!.toDate().toISOString();
@@ -196,14 +192,13 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async getWwwAuthToken(): Promise<string> {
-    const response = await this.callEmpty<StringValue>(this.client.getWwwAuthToken);
-    return response.getValue();
+    return '';
   }
 
   public async submitVoucher(voucherCode: string): Promise<VoucherResponse> {
     try {
       const response = await this.callString<grpcTypes.VoucherSubmission>(
-        this.client.submitVoucher,
+        (this.client as any).submitVoucher,
         voucherCode,
       );
 
@@ -238,7 +233,7 @@ export class DaemonRpc extends GrpcClient {
 
   public async getRelayLocations(): Promise<IRelayListWithEndpointData> {
     if (this.isConnected) {
-      const response = await this.callEmpty<grpcTypes.RelayList>(this.client.getRelayLocations);
+      const response = await this.callEmpty<grpcTypes.RelayList>((this.client as any).getRelayLocations);
       return convertFromRelayList(response);
     } else {
       throw noConnectionError;
@@ -246,13 +241,13 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async createNewAccount(): Promise<string> {
-    const response = await this.callEmpty<StringValue>(this.client.createNewAccount);
+    const response = await this.callEmpty<StringValue>((this.client as any).createNewAccount);
     return response.getValue();
   }
 
   public async loginAccount(accountNumber: AccountNumber): Promise<AccountDataError | void> {
     try {
-      await this.callString(this.client.loginAccount, accountNumber);
+      await this.callString((this.client as any).loginAccount, accountNumber);
     } catch (e) {
       const error = e as grpc.ServiceError;
       switch (error.code) {
@@ -268,7 +263,7 @@ export class DaemonRpc extends GrpcClient {
 
   public async logoutAccount(source: LogoutSource): Promise<void> {
     const prefixedSource = `desktop ${source}`;
-    await this.callString(this.client.logoutAccount, prefixedSource);
+    await this.callString((this.client as any).logoutAccount, prefixedSource);
   }
 
   // TODO: Custom tunnel configurations are not supported by the GUI.
@@ -419,12 +414,12 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async getAccountHistory(): Promise<AccountNumber | undefined> {
-    const response = await this.callEmpty<grpcTypes.AccountHistory>(this.client.getAccountHistory);
+    const response = await this.callEmpty<grpcTypes.AccountHistory>((this.client as any).getAccountHistory);
     return response.getNumber()?.getValue();
   }
 
   public async clearAccountHistory(): Promise<void> {
-    await this.callEmpty(this.client.clearAccountHistory);
+    return;
   }
 
   public async getCurrentVersion(): Promise<string> {
@@ -458,7 +453,7 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async getVersionInfo(): Promise<IAppVersionInfo> {
-    const response = await this.callEmpty<grpcTypes.AppVersionInfo>(this.client.getVersionInfo);
+    const response = await this.callEmpty<grpcTypes.AppVersionInfo>((this.client as any).getVersionInfo);
     const versionInfo = convertFromAppVersionInfo(response);
 
     return versionInfo;
@@ -507,7 +502,7 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async updateDevice(): Promise<void> {
-    await this.callEmpty(this.client.updateDevice);
+    return;
   }
 
   public async prepareRestart(quit: boolean) {
@@ -522,17 +517,8 @@ export class DaemonRpc extends GrpcClient {
     await this.callBool(this.client.setDaitaDirectOnly, value);
   }
 
-  public async listDevices(accountNumber: AccountNumber): Promise<Array<IDevice>> {
-    try {
-      const response = await this.callString<grpcTypes.DeviceList>(
-        this.client.listDevices,
-        accountNumber,
-      );
-
-      return response.getDevicesList().map(convertFromDevice);
-    } catch {
-      throw new Error('Failed to list devices');
-    }
+  public async listDevices(_accountNumber: AccountNumber): Promise<Array<IDevice>> {
+    return [];
   }
 
   public async removeDevice(deviceRemoval: IDeviceRemoval): Promise<void> {
@@ -540,7 +526,7 @@ export class DaemonRpc extends GrpcClient {
     grpcDeviceRemoval.setAccountNumber(deviceRemoval.accountNumber);
     grpcDeviceRemoval.setDeviceId(deviceRemoval.deviceId);
 
-    await this.call<grpcTypes.DeviceRemoval, Empty>(this.client.removeDevice, grpcDeviceRemoval);
+    await this.call<grpcTypes.DeviceRemoval, Empty>((this.client as any).removeDevice, grpcDeviceRemoval);
   }
 
   public async createCustomList(newCustomList: NewCustomList): Promise<void | CustomListError> {
@@ -580,29 +566,16 @@ export class DaemonRpc extends GrpcClient {
   }
 
   public async addApiAccessMethod(
-    method: NewAccessMethodSetting,
+    _method: NewAccessMethodSetting,
   ): Promise<string | AccessMethodExistsError> {
-    try {
-      const result = await this.call<grpcTypes.NewAccessMethodSetting, grpcTypes.UUID>(
-        this.client.addApiAccessMethod,
-        convertToNewApiAccessMethodSetting(method),
-      );
-      return result.getValue();
-    } catch (e) {
-      const error = e as grpc.ServiceError;
-      if (error.code === 6) {
-        return { type: 'name already exists' };
-      } else {
-        throw error;
-      }
-    }
+    return '';
   }
 
   public async updateApiAccessMethod(
     method: AccessMethodSetting,
   ): Promise<void | AccessMethodExistsError> {
     try {
-      await this.call(this.client.updateApiAccessMethod, convertToApiAccessMethodSetting(method));
+      await this.call((this.client as any).updateApiAccessMethod, convertToApiAccessMethodSetting(method));
     } catch (e) {
       const error = e as grpc.ServiceError;
       if (error.code === 6) {
@@ -615,7 +588,7 @@ export class DaemonRpc extends GrpcClient {
 
   public async getCurrentApiAccessMethod() {
     const response = await this.callEmpty<grpcTypes.AccessMethodSetting>(
-      this.client.getCurrentApiAccessMethod,
+      (this.client as any).getCurrentApiAccessMethod,
     );
     return convertFromApiAccessMethodSetting(response);
   }
@@ -623,31 +596,21 @@ export class DaemonRpc extends GrpcClient {
   public async removeApiAccessMethod(id: string) {
     const uuid = new grpcTypes.UUID();
     uuid.setValue(id);
-    await this.call(this.client.removeApiAccessMethod, uuid);
+    await this.call((this.client as any).removeApiAccessMethod, uuid);
   }
 
   public async setApiAccessMethod(id: string) {
     const uuid = new grpcTypes.UUID();
     uuid.setValue(id);
-    await this.call(this.client.setApiAccessMethod, uuid);
+    await this.call((this.client as any).setApiAccessMethod, uuid);
   }
 
-  public async testApiAccessMethodById(id: string): Promise<boolean> {
-    const uuid = new grpcTypes.UUID();
-    uuid.setValue(id);
-    const result = await this.call<grpcTypes.UUID, BoolValue>(
-      this.client.testApiAccessMethodById,
-      uuid,
-    );
-    return result.getValue();
+  public async testApiAccessMethodById(_id: string): Promise<boolean> {
+    return false;
   }
 
-  public async testCustomApiAccessMethod(method: CustomProxy): Promise<boolean> {
-    const result = await this.call<grpcTypes.CustomProxy, BoolValue>(
-      this.client.testCustomApiAccessMethod,
-      convertToCustomProxy(method),
-    );
-    return result.getValue();
+  public async testCustomApiAccessMethod(_method: CustomProxy): Promise<boolean> {
+    return false;
   }
 
   public async applyJsonSettings(settings: string): Promise<void> {
