@@ -8,13 +8,14 @@ import { DaemonRpc } from './daemon-rpc';
 import { getDefaultSettings } from './default-settings';
 import GuiSettings from './gui-settings';
 import { IpcMainEventChannel } from './ipc-event-channel';
+import { parseWireguardConfigToRelaySettings } from './wireguard-config-import';
 
 export interface SettingsDelegate {
   handleMonochromaticIconChange(value: boolean): void;
   handleUnpinnedWindowChange(): void;
 }
 
-export default class Settings implements Readonly<ISettings> {
+export default class Settings {
   private guiSettings = new GuiSettings();
 
   private settingsValue = getDefaultSettings();
@@ -58,24 +59,6 @@ export default class Settings implements Readonly<ISettings> {
     IpcMainEventChannel.settings.handleSetObfuscationSettings((obfuscationSettings) => {
       return this.daemonRpc.setObfuscationSettings(obfuscationSettings);
     });
-    IpcMainEventChannel.settings.handleAddApiAccessMethod((method) => {
-      return this.daemonRpc.addApiAccessMethod(method);
-    });
-    IpcMainEventChannel.settings.handleUpdateApiAccessMethod((method) => {
-      return this.daemonRpc.updateApiAccessMethod(method);
-    });
-    IpcMainEventChannel.settings.handleRemoveApiAccessMethod((id) => {
-      return this.daemonRpc.removeApiAccessMethod(id);
-    });
-    IpcMainEventChannel.settings.handleSetApiAccessMethod((id) => {
-      return this.daemonRpc.setApiAccessMethod(id);
-    });
-    IpcMainEventChannel.settings.handleTestApiAccessMethodById((id) => {
-      return this.daemonRpc.testApiAccessMethodById(id);
-    });
-    IpcMainEventChannel.settings.handleTestCustomApiAccessMethod((method) => {
-      return this.daemonRpc.testCustomApiAccessMethod(method);
-    });
 
     IpcMainEventChannel.settings.handleClearAllRelayOverrides(() => {
       return this.daemonRpc.clearAllRelayOverrides();
@@ -86,6 +69,11 @@ export default class Settings implements Readonly<ISettings> {
     IpcMainEventChannel.settings.handleImportFile(async (path) => {
       const settings = await fs.readFile(path);
       return this.daemonRpc.applyJsonSettings(settings.toString());
+    });
+    IpcMainEventChannel.settings.handleImportWireguardConfigFile(async (path) => {
+      const wireguardConfig = await fs.readFile(path, 'utf8');
+      const relaySettings = parseWireguardConfigToRelaySettings(wireguardConfig);
+      return this.daemonRpc.setRelaySettings(relaySettings);
     });
     IpcMainEventChannel.settings.handleSetEnableDaita((value) => {
       return this.daemonRpc.setEnableDaita(value);
@@ -123,9 +111,6 @@ export default class Settings implements Readonly<ISettings> {
       this.guiSettings.changelogDisplayedForVersion = this.currentVersion.gui;
     });
 
-    IpcMainEventChannel.upgradeVersion.handleDismissedUpgrade((version: string) => {
-      this.guiSettings.updateDismissedForVersion = version;
-    });
   }
 
   public get all() {
@@ -158,9 +143,6 @@ export default class Settings implements Readonly<ISettings> {
   }
   public get customLists() {
     return this.settingsValue.customLists;
-  }
-  public get apiAccessMethods() {
-    return this.settingsValue.apiAccessMethods;
   }
   public get relayOverrides() {
     return this.settingsValue.relayOverrides;

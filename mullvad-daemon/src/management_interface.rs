@@ -157,15 +157,7 @@ impl ManagementService for ManagementServiceImpl {
     }
 
     async fn get_version_info(&self, _: Request<()>) -> ServiceResult<types::AppVersionInfo> {
-        log::debug!("get_version_info");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetVersionInfo(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(types::AppVersionInfo::from)
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("App version checks"))
     }
 
     async fn is_performing_post_upgrade(&self, _: Request<()>) -> ServiceResult<bool> {
@@ -179,9 +171,7 @@ impl ManagementService for ManagementServiceImpl {
     //
 
     async fn update_relay_locations(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("update_relay_locations");
-        self.send_command_to_daemon(DaemonCommand::UpdateRelayLocations)?;
-        Ok(Response::new(()))
+        Err(Self::unsupported_selfhosted("Relay list updates"))
     }
 
     async fn set_relay_settings(
@@ -200,24 +190,11 @@ impl ManagementService for ManagementServiceImpl {
     }
 
     async fn get_relay_locations(&self, _: Request<()>) -> ServiceResult<types::RelayList> {
-        log::debug!("get_relay_locations");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetRelayLocations(tx))?;
-        self.wait_for_result(rx)
-            .await
-            .map(|relays| Response::new(types::RelayList::from(relays)))
+        Err(Self::unsupported_selfhosted("Relay list"))
     }
 
     async fn get_bridges(&self, _: Request<()>) -> ServiceResult<types::BridgeList> {
-        log::debug!("get_bridges");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetBridges(tx))?;
-        self.wait_for_result(rx)
-            .await
-            .map(types::BridgeList::from)
-            .map(Response::new)
+        Err(Self::unsupported_selfhosted("Bridge API"))
     }
 
     async fn set_obfuscation_settings(
@@ -419,35 +396,15 @@ impl ManagementService for ManagementServiceImpl {
     //
 
     async fn create_new_account(&self, _: Request<()>) -> ServiceResult<String> {
-        log::debug!("create_new_account");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::CreateNewAccount(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("Account creation"))
     }
 
-    async fn login_account(&self, request: Request<AccountNumber>) -> ServiceResult<()> {
-        log::debug!("login_account");
-        let account_number = request.into_inner();
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::LoginAccount(tx, account_number))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+    async fn login_account(&self, _: Request<AccountNumber>) -> ServiceResult<()> {
+        Err(Self::unsupported_selfhosted("Account login"))
     }
 
-    async fn logout_account(&self, request: Request<String>) -> ServiceResult<()> {
-        let source = request.into_inner();
-        log::debug!("logout_account (source: {source})");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::LogoutAccount(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+    async fn logout_account(&self, _: Request<String>) -> ServiceResult<()> {
+        Err(Self::unsupported_selfhosted("Account logout"))
     }
 
     #[cfg(target_os = "android")]
@@ -473,113 +430,48 @@ impl ManagementService for ManagementServiceImpl {
 
     async fn get_account_data(
         &self,
-        request: Request<AccountNumber>,
+        _: Request<AccountNumber>,
     ) -> ServiceResult<types::AccountData> {
-        log::debug!("get_account_data");
-        let account_number = request.into_inner();
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetAccountData(tx, account_number))?;
-        let result = self.wait_for_result(rx).await?;
-        result
-            .map(|account_data| Response::new(types::AccountData::from(account_data)))
-            .map_err(|error: RestError| {
-                log::error!(
-                    "Unable to get account data from API: {}",
-                    error.display_chain()
-                );
-                map_rest_error(&error)
-            })
+        Err(Self::unsupported_selfhosted("Account data"))
     }
 
     async fn get_account_history(&self, _: Request<()>) -> ServiceResult<types::AccountHistory> {
-        log::debug!("get_account_history");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetAccountHistory(tx))?;
-        self.wait_for_result(rx)
-            .await
-            .map(|history| Response::new(types::AccountHistory { number: history }))
+        Err(Self::unsupported_selfhosted("Account history"))
     }
 
     async fn clear_account_history(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("clear_account_history");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::ClearAccountHistory(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("Account history"))
     }
 
     async fn get_www_auth_token(&self, _: Request<()>) -> ServiceResult<String> {
-        log::debug!("get_www_auth_token");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetWwwAuthToken(tx))?;
-        let result = self.wait_for_result(rx).await?;
-        result.map(Response::new).map_err(|error| {
-            log::error!(
-                "Unable to get account data from API: {}",
-                error.display_chain()
-            );
-            map_daemon_error(error)
-        })
+        Err(Self::unsupported_selfhosted("WWW auth token"))
     }
 
     async fn submit_voucher(
         &self,
-        request: Request<String>,
+        _: Request<String>,
     ) -> ServiceResult<types::VoucherSubmission> {
-        log::debug!("submit_voucher");
-        let voucher = request.into_inner();
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::SubmitVoucher(tx, voucher))?;
-        let result = self.wait_for_result(rx).await?;
-        result
-            .map(|submission| Response::new(types::VoucherSubmission::from(submission)))
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("Vouchers"))
     }
 
     // Device management
     async fn get_device(&self, _: Request<()>) -> ServiceResult<types::DeviceState> {
-        log::debug!("get_device");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetDevice(tx))?;
-        let device = self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
-        Ok(Response::new(types::DeviceState::from(device)))
+        Err(Self::unsupported_selfhosted("Device management"))
     }
 
     async fn update_device(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("update_device");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::UpdateDevice(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map_err(map_daemon_error)
-            .map(Response::new)
+        Err(Self::unsupported_selfhosted("Device management"))
     }
 
     async fn list_devices(
         &self,
-        request: Request<AccountNumber>,
+        _: Request<AccountNumber>,
     ) -> ServiceResult<types::DeviceList> {
-        log::debug!("list_devices");
-        let (tx, rx) = oneshot::channel();
-        let token = request.into_inner();
-        self.send_command_to_daemon(DaemonCommand::ListDevices(tx, token))?;
-        let device = self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
-        Ok(Response::new(types::DeviceList::from(device)))
+        Err(Self::unsupported_selfhosted("Device management"))
     }
 
-    async fn remove_device(&self, request: Request<types::DeviceRemoval>) -> ServiceResult<()> {
-        log::debug!("remove_device");
-        let (tx, rx) = oneshot::channel();
-        let removal = request.into_inner();
-        self.send_command_to_daemon(DaemonCommand::RemoveDevice(
-            tx,
-            removal.account_number,
-            removal.device_id,
-        ))?;
-        self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
-        Ok(Response::new(()))
+    async fn remove_device(&self, _: Request<types::DeviceRemoval>) -> ServiceResult<()> {
+        Err(Self::unsupported_selfhosted("Device management"))
     }
 
     // WireGuard key management
@@ -716,75 +608,28 @@ impl ManagementService for ManagementServiceImpl {
 
     async fn add_api_access_method(
         &self,
-        request: Request<types::NewAccessMethodSetting>,
+        _: Request<types::NewAccessMethodSetting>,
     ) -> ServiceResult<types::Uuid> {
-        log::debug!("add_api_access_method");
-        let request = request.into_inner();
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::AddApiAccessMethod(
-            tx,
-            request.name,
-            request.enabled,
-            request
-                .access_method
-                .ok_or(Status::invalid_argument("Could not find access method"))
-                .map(mullvad_types::access_method::AccessMethod::try_from)??,
-        ))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(types::Uuid::from)
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
-    async fn remove_api_access_method(&self, request: Request<types::Uuid>) -> ServiceResult<()> {
-        log::debug!("remove_api_access_method");
-        let api_access_method = mullvad_types::access_method::Id::try_from(request.into_inner())?;
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::RemoveApiAccessMethod(tx, api_access_method))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+    async fn remove_api_access_method(&self, _: Request<types::Uuid>) -> ServiceResult<()> {
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
-    async fn set_api_access_method(&self, request: Request<types::Uuid>) -> ServiceResult<()> {
-        log::debug!("set_api_access_method");
-        let api_access_method = mullvad_types::access_method::Id::try_from(request.into_inner())?;
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::SetApiAccessMethod(tx, api_access_method))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+    async fn set_api_access_method(&self, _: Request<types::Uuid>) -> ServiceResult<()> {
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     async fn update_api_access_method(
         &self,
-        request: Request<types::AccessMethodSetting>,
+        _: Request<types::AccessMethodSetting>,
     ) -> ServiceResult<()> {
-        log::debug!("update_api_access_method");
-        let access_method_update =
-            mullvad_types::access_method::AccessMethodSetting::try_from(request.into_inner())?;
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::UpdateApiAccessMethod(
-            tx,
-            access_method_update,
-        ))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     async fn clear_custom_api_access_methods(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("clear_custom_api_access_methods");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::ClearCustomApiAccessMethods(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     /// Return the [`types::AccessMethodSetting`] which the daemon is using to
@@ -793,45 +638,21 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         _: Request<()>,
     ) -> ServiceResult<types::AccessMethodSetting> {
-        log::debug!("get_current_api_access_method");
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetCurrentAccessMethod(tx))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(types::AccessMethodSetting::from)
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     async fn test_custom_api_access_method(
         &self,
-        config: Request<types::CustomProxy>,
+        _: Request<types::CustomProxy>,
     ) -> ServiceResult<bool> {
-        log::debug!("test_custom_api_access_method");
-        let (tx, rx) = oneshot::channel();
-        let proxy = talpid_types::net::proxy::CustomProxy::try_from(config.into_inner())?;
-        self.send_command_to_daemon(DaemonCommand::TestCustomApiAccessMethod(tx, proxy))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     async fn test_api_access_method_by_id(
         &self,
-        request: Request<types::Uuid>,
+        _: Request<types::Uuid>,
     ) -> ServiceResult<bool> {
-        log::debug!("test_api_access_method_by_id");
-        let (tx, rx) = oneshot::channel();
-        let api_access_method = mullvad_types::access_method::Id::try_from(request.into_inner())?;
-        self.send_command_to_daemon(DaemonCommand::TestApiAccessMethodById(
-            tx,
-            api_access_method,
-        ))?;
-        self.wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error)
+        Err(Self::unsupported_selfhosted("API access methods"))
     }
 
     // Split tunneling
@@ -1240,66 +1061,22 @@ impl ManagementService for ManagementServiceImpl {
     // App upgrade
 
     async fn app_upgrade(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("app_upgrade");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::AppUpgrade(tx))?;
-
-        self.wait_for_result(rx)
-            .await?
-            .map_err(map_version_check_error)?;
-
-        Ok(Response::new(()))
+        Err(Self::unsupported_selfhosted("App upgrades"))
     }
 
     async fn app_upgrade_abort(&self, _: Request<()>) -> ServiceResult<()> {
-        log::debug!("app_upgrade_abort");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::AppUpgradeAbort(tx))?;
-
-        self.wait_for_result(rx)
-            .await?
-            .map_err(map_version_check_error)?;
-
-        Ok(Response::new(()))
+        Err(Self::unsupported_selfhosted("App upgrades"))
     }
 
     async fn app_upgrade_events_listen(
         &self,
         _: Request<()>,
     ) -> ServiceResult<Self::AppUpgradeEventsListenStream> {
-        log::debug!("app_upgrade_events_listen");
-        let rx = self.app_upgrade_broadcast.subscribe();
-        #[expect(clippy::result_large_err)]
-        let upgrade_event_stream =
-            tokio_stream::wrappers::BroadcastStream::new(rx).map(|result| match result {
-                Ok(event) => Ok(event.into()),
-                Err(error) => Err(Status::internal(format!(
-                    "Failed to receive app upgrade event: {error}"
-                ))),
-            });
-
-        Ok(Response::new(
-            Box::new(upgrade_event_stream) as Self::AppUpgradeEventsListenStream
-        ))
+        Err(Self::unsupported_selfhosted("App upgrades"))
     }
 
     async fn get_app_upgrade_cache_dir(&self, _: Request<()>) -> ServiceResult<String> {
-        log::debug!("get_app_upgrade_cache_dir");
-
-        let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::GetAppUpgradeCacheDir(tx))?;
-
-        let path = self
-            .wait_for_result(rx)
-            .await?
-            .map_err(map_version_check_error)?;
-
-        path.into_os_string()
-            .into_string()
-            .map_err(|_| Status::internal("Failed to convert OsString to String"))
-            .map(Response::new)
+        Err(Self::unsupported_selfhosted("App upgrades"))
     }
 
     async fn set_enable_recents(&self, request: Request<bool>) -> ServiceResult<()> {
@@ -1314,6 +1091,13 @@ impl ManagementService for ManagementServiceImpl {
 
 #[expect(clippy::result_large_err)]
 impl ManagementServiceImpl {
+    fn unsupported_selfhosted(feature: &'static str) -> Status {
+        Status::new(
+            Code::Unavailable,
+            format!("{feature} is disabled in this self-hosted build"),
+        )
+    }
+
     /// Sends a command to the daemon and maps the error to an RPC error.
     fn send_command_to_daemon(&self, command: DaemonCommand) -> Result<(), Status> {
         self.daemon_tx

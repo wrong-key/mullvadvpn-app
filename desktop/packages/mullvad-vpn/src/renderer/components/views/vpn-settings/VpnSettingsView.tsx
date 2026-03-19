@@ -15,13 +15,13 @@ import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
 import { HeaderTitle } from '../../SettingsHeader';
 import {
-  AntiCensorshipListItem,
   CustomDnsSettings,
   DnsBlockerSettings,
   IpOverrideSettings,
   IpVersionSetting,
   KillSwitchSetting,
   MtuSetting,
+  WireguardConfigImportSetting,
 } from './components';
 
 export function VpnSettingsView() {
@@ -61,10 +61,10 @@ export function VpnSettingsView() {
                     <KillSwitchSetting />
                     <LockdownModeSetting />
                   </FlexColumn>
-                  <AntiCensorshipListItem position="solo" />
                   <QuantumResistantSetting position="solo" />
                   <IpVersionSetting />
                   <MtuSetting />
+                  <WireguardConfigImportSetting />
                   <IpOverrideSettings position="solo" />
                 </FlexColumn>
               </View.Container>

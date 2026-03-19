@@ -287,12 +287,11 @@ impl RequestServiceHandle {
         Error: From<B::Error>,
         Bytes: From<B::Data>,
     {
-        let (completion_tx, completion_rx) = oneshot::channel();
-        let request = request.map(|r| r.map(box_body));
-        self.tx
-            .unbounded_send(RequestCommand::NewRequest(request, completion_tx))
-            .map_err(|_| Error::RestServiceDown)?;
-        completion_rx.await.map_err(|_| Error::RestServiceDown)?
+        log::debug!(
+            "Blocking outbound Mullvad API request to {} in self-hosted build",
+            request.uri()
+        );
+        Err(Error::RestServiceDown)
     }
 }
 

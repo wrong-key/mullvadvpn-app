@@ -7,14 +7,12 @@ import { BackAction } from '../../keyboard-navigation';
 import { SettingsNavigationScrollbars } from '../../Layout';
 import { NavigationContainer } from '../../NavigationContainer';
 import {
-  ApiAccessMethodsListItem,
   AppInfoListItem,
   DaitaListItem,
   DebugListItem,
   MultihopListItem,
   QuitButton,
   SplitTunnelingListItem,
-  SupportListItem,
   UserInterfaceSettingsListItem,
   VpnSettingsListItem,
 } from './components';
@@ -57,10 +55,8 @@ export function SettingsView() {
                     <UserInterfaceSettingsListItem position="solo" />
                   )}
 
-                  <ApiAccessMethodsListItem position="solo" />
 
                   <FlexColumn>
-                    <SupportListItem />
                     <AppInfoListItem />
                   </FlexColumn>
 

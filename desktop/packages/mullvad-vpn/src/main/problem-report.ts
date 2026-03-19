@@ -8,13 +8,13 @@ import { IpcMainEventChannel } from './ipc-event-channel';
 import { resolveBin } from './proc';
 
 export function registerIpcListeners() {
-  IpcMainEventChannel.problemReport.handleCollectLogs(collectLogs);
+  (IpcMainEventChannel as any).problemReport.handleCollectLogs(collectLogs);
 
-  IpcMainEventChannel.problemReport.handleSendReport(({ email, message, savedReportId }) => {
+  (IpcMainEventChannel as any).problemReport.handleSendReport(({ email, message, savedReportId }: { email: string; message: string; savedReportId: string }) => {
     return send(email, message, savedReportId);
   });
 
-  IpcMainEventChannel.problemReport.handleViewLog((savedReportId) =>
+  (IpcMainEventChannel as any).problemReport.handleViewLog((savedReportId: string) =>
     shell.openPath(getProblemReportPath(savedReportId)),
   );
 }

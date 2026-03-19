@@ -1,33 +1,18 @@
 import { GetTextTranslations } from 'gettext-parser';
 
 import { MapData } from '../renderer/lib/3dmap';
-import { AppUpgradeError, AppUpgradeEvent } from './app-upgrade';
 import { ILinuxSplitTunnelingApplication, ISplitTunnelingApplication } from './application-types';
 import {
-  AccessMethodExistsError,
-  AccessMethodSetting,
-  AccountDataError,
-  AccountNumber,
   CustomListError,
-  CustomProxy,
-  DeviceEvent,
-  DeviceState,
   DisconnectSource,
-  IAccountData,
-  IAppVersionInfo,
   ICustomList,
-  IDevice,
-  IDeviceRemoval,
   IDnsOptions,
   IRelayListWithEndpointData,
   ISettings,
-  LogoutSource,
-  NewAccessMethodSetting,
   NewCustomList,
   ObfuscationSettings,
   RelaySettings,
   TunnelState,
-  VoucherResponse,
 } from './daemon-rpc-types';
 import { IGuiSettingsState } from './gui-settings-state';
 import { invoke, invokeSync, notifyRenderer, send } from './ipc-helpers';
@@ -63,23 +48,23 @@ export enum MacOsScrollbarVisibility {
 export interface IAppStateSnapshot {
   isConnected: boolean;
   autoStart: boolean;
-  accountData?: IAccountData;
-  accountHistory?: AccountNumber;
   tunnelState: TunnelState;
   settings: ISettings;
   isPerformingPostUpgrade: boolean;
   daemonAllowed?: boolean;
-  deviceState?: DeviceState;
   relayList?: IRelayListWithEndpointData;
   currentVersion: ICurrentAppVersionInfo;
-  upgradeVersion: IAppVersionInfo;
   guiSettings: IGuiSettingsState;
   translations: ITranslations;
   splitTunnelingApplications?: ISplitTunnelingApplication[];
   macOsScrollbarVisibility?: MacOsScrollbarVisibility;
   changelog: IChangelog;
   navigationHistory?: IHistoryObject;
-  currentApiAccessMethod?: AccessMethodSetting;
+  accountData?: any;
+  accountHistory?: string;
+  deviceState?: any;
+  upgradeVersion?: any;
+  currentApiAccessMethod?: any;
   isMacOs13OrNewer: boolean;
 }
 
@@ -163,7 +148,7 @@ export const ipcSchema = {
     displayedChangelog: send<void>(),
   },
   upgradeVersion: {
-    '': notifyRenderer<IAppVersionInfo>(),
+    '': notifyRenderer<any>(),
     dismissedUpgrade: send<string>(),
   },
   app: {
@@ -176,8 +161,8 @@ export const ipcSchema = {
     getPathBaseName: invoke<string, string>(),
     upgrade: send<void>(),
     upgradeAbort: send<void>(),
-    upgradeEvent: notifyRenderer<AppUpgradeEvent>(),
-    upgradeError: notifyRenderer<AppUpgradeError>(),
+    upgradeEvent: notifyRenderer<any>(),
+    upgradeError: notifyRenderer<any>(),
     upgradeInstallerStart: send<string>(),
     getUpgradeCacheDir: invoke<void, string>(),
   },
@@ -191,7 +176,8 @@ export const ipcSchema = {
     '': notifyRenderer<ISettings>(),
     importFile: invoke<string, void>(),
     importText: invoke<string, void>(),
-    apiAccessMethodSettingChange: notifyRenderer<AccessMethodSetting>(),
+    importWireguardConfigFile: invoke<string, void>(),
+    apiAccessMethodSettingChange: notifyRenderer<any>(),
     setAllowLan: invoke<boolean, void>(),
     setShowBetaReleases: invoke<boolean, void>(),
     setEnableIpv6: invoke<boolean, void>(),
@@ -201,12 +187,12 @@ export const ipcSchema = {
     setRelaySettings: invoke<RelaySettings, void>(),
     setDnsOptions: invoke<IDnsOptions, void>(),
     setObfuscationSettings: invoke<ObfuscationSettings, void>(),
-    addApiAccessMethod: invoke<NewAccessMethodSetting, string | AccessMethodExistsError>(),
-    updateApiAccessMethod: invoke<AccessMethodSetting, void | AccessMethodExistsError>(),
+    addApiAccessMethod: invoke<any, any>(),
+    updateApiAccessMethod: invoke<any, any>(),
     removeApiAccessMethod: invoke<string, void>(),
     setApiAccessMethod: invoke<string, void>(),
     testApiAccessMethodById: invoke<string, boolean>(),
-    testCustomApiAccessMethod: invoke<CustomProxy, boolean>(),
+    testCustomApiAccessMethod: invoke<any, boolean>(),
     clearAllRelayOverrides: invoke<void, void>(),
     setEnableDaita: invoke<boolean, void>(),
     setDaitaDirectOnly: invoke<boolean, void>(),
@@ -221,31 +207,9 @@ export const ipcSchema = {
     setUnpinnedWindow: send<boolean>(),
     setAnimateMap: send<boolean>(),
   },
-  account: {
-    '': notifyRenderer<IAccountData | undefined>(),
-    device: notifyRenderer<DeviceEvent>(),
-    devices: notifyRenderer<Array<IDevice>>(),
-    create: invoke<void, string>(),
-    login: invoke<AccountNumber, AccountDataError | undefined>(),
-    logout: invoke<LogoutSource, void>(),
-    getWwwAuthToken: invoke<void, string>(),
-    submitVoucher: invoke<string, VoucherResponse>(),
-    updateData: send<void>(),
-    listDevices: invoke<AccountNumber, Array<IDevice>>(),
-    removeDevice: invoke<IDeviceRemoval, void>(),
-  },
-  accountHistory: {
-    '': notifyRenderer<AccountNumber | undefined>(),
-    clear: invoke<void, void>(),
-  },
   autoStart: {
     '': notifyRenderer<boolean>(),
     set: invoke<boolean, void>(),
-  },
-  problemReport: {
-    collectLogs: invoke<string | undefined, string>(),
-    sendReport: invoke<{ email: string; message: string; savedReportId: string }, void>(),
-    viewLog: invoke<string, string>(),
   },
   logging: {
     log: send<ILogEntry>(),

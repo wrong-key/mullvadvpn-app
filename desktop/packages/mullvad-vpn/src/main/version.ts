@@ -112,7 +112,7 @@ export default class Version {
       this.delegate.closeNotificationsInCategory(SystemNotificationCategory.newVersion);
     }
 
-    IpcMainEventChannel.upgradeVersion.notify?.(upgradeVersion);
+    (IpcMainEventChannel as any).upgradeVersion.notify?.(upgradeVersion);
   }
 
   public async fetchLatestVersion() {
